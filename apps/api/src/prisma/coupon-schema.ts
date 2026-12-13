@@ -1,12 +1,12 @@
-/** Current Hub Supabase project (Singapore). Not a secret. */
+/** Current Hub Supabase project (Singapore, ap-southeast-1). Not a secret. */
 export const HUB_PROJECT_REF = 'ugtwqpfqnvbdcgvkftht';
 
 /**
  * Hub projects whose coupon tables live in schema coupon.
- * Singapore is current. Seoul stays accepted until DATABASE_URL cutover finishes.
- * Not secrets.
+ * Singapore is the only Hub project.
+ * Not a secret.
  */
-export const HUB_PROJECT_REFS = [HUB_PROJECT_REF, 'aozoakeghslgnhdegdyr'] as const;
+export const HUB_PROJECT_REFS = [HUB_PROJECT_REF] as const;
 
 export type HubProjectRef = (typeof HUB_PROJECT_REFS)[number];
 

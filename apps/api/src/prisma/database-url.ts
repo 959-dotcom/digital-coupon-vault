@@ -2,6 +2,7 @@ import pg from 'pg';
 import {
   COUPON_SCHEMA,
   HUB_DATABASE_ROLES,
+  HUB_PROJECT_REF,
   type HubDatabaseRole,
   isHubDatabaseUser,
   isHubProjectDatabaseUrl,
@@ -10,7 +11,10 @@ import {
 
 const DIRECT_HOST = /^db\.([a-z0-9]{20})\.supabase\.co$/i;
 const POOLER_HOST = /^aws-\d+-ap-southeast-1\.pooler\.supabase\.com$/i;
-const EXPECTED_POOLER_USER = 'postgres.ztrxeqlgiahjoeootqqh';
+// Non-hub URLs on the Singapore pooler are rewritten to this user.
+// Hub URLs are left alone: production uses coupon_app.<ref> on the same pooler,
+// and acceptedHubUser already treats that role as valid.
+const EXPECTED_POOLER_USER = `postgres.${HUB_PROJECT_REF}`;
 const POOLER_HOSTS = [
   'aws-0-ap-southeast-1.pooler.supabase.com',
   'aws-1-ap-southeast-1.pooler.supabase.com',

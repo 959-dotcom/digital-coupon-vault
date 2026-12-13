@@ -6,7 +6,7 @@ Do not commit `.env` or dashboard values.
 
 ## Hub schema
 
-Coupon tables live in schema `coupon` on the Hub Supabase project. The current project is Singapore `ugtwqpfqnvbdcgvkftht` (`https://ugtwqpfqnvbdcgvkftht.supabase.co`). Seoul `aozoakeghslgnhdegdyr` stays a Hub project during cutover, so a URI that still contains that ref also uses schema `coupon`.
+Coupon tables live in schema `coupon` on the Singapore Hub Supabase project `ugtwqpfqnvbdcgvkftht` (`https://ugtwqpfqnvbdcgvkftht.supabase.co`, region `ap-southeast-1`). A URI uses schema `coupon` only when it contains that project ref.
 
 Paste `apps/api/prisma/hub/coupon_schema.sql` once in the Singapore Hub SQL editor:
 
@@ -14,13 +14,13 @@ https://supabase.com/dashboard/project/ugtwqpfqnvbdcgvkftht/sql/new
 
 That script creates schema `coupon` and the coupon tables. It leaves public hub tables and schema `dmck` unchanged. It does not insert accounts. The previous coupon database stays running.
 
-After the paste succeeds, set this API project's `DATABASE_URL` to the Singapore transaction-pooler URI: port `6543`, `pgbouncer=true`, `schema=coupon`. The pooler username is `postgres.ugtwqpfqnvbdcgvkftht` or the scoped role `coupon_app.ugtwqpfqnvbdcgvkftht`. Production uses `coupon_app.ugtwqpfqnvbdcgvkftht`. Copy the host from the Hub Connect dialog. The API uses schema `coupon` when `DATABASE_URL` contains `ugtwqpfqnvbdcgvkftht` or `aozoakeghslgnhdegdyr`. Until that variable changes, the API keeps using the previous database and schema `public`.
+After the paste succeeds, set this API project's `DATABASE_URL` to the Singapore transaction-pooler URI: port `6543`, `pgbouncer=true`, `schema=coupon`. The pooler username is `postgres.ugtwqpfqnvbdcgvkftht` or the scoped role `coupon_app.ugtwqpfqnvbdcgvkftht`. Production uses `coupon_app.ugtwqpfqnvbdcgvkftht`. Copy the host from the Hub Connect dialog (`aws-0-ap-southeast-1.pooler.supabase.com` or `aws-1-ap-southeast-1.pooler.supabase.com`). The API uses schema `coupon` when `DATABASE_URL` contains `ugtwqpfqnvbdcgvkftht`. Until that variable changes, the API keeps using the previous database and schema `public`.
 
 Leave schema `coupon` out of the Data API exposed schemas. The API connects with `DATABASE_URL` as `postgres.<ref>` or `coupon_app.<ref>`. No row policies are created, so `coupon_app` must own the tables or have `BYPASSRLS`.
 
 Do not put the database password in this file.
 
-วางไฟล์ `apps/api/prisma/hub/coupon_schema.sql` ครั้งเดียวใน SQL editor ของ Hub โปรเจกต์ `ugtwqpfqnvbdcgvkftht` (สิงคโปร์) หลังจากนั้นเปลี่ยน `DATABASE_URL` ของ API เป็น URI พูลเลอร์ของ Hub พอร์ต 6543 พร้อม `pgbouncer=true` และ `schema=coupon` ชื่อผู้ใช้เป็น `coupon_app.ugtwqpfqnvbdcgvkftht` หรือ `postgres.ugtwqpfqnvbdcgvkftht` แอปใช้สคีมา `coupon` เมื่อค่านี้มีรหัสโปรเจกต์ Hub (`ugtwqpfqnvbdcgvkftht` หรือโซล `aozoakeghslgnhdegdyr`) ก่อนเปลี่ยนค่า แอปยังใช้ฐานข้อมูลเดิม
+วางไฟล์ `apps/api/prisma/hub/coupon_schema.sql` ครั้งเดียวใน SQL editor ของ Hub โปรเจกต์ `ugtwqpfqnvbdcgvkftht` (สิงคโปร์, `ap-southeast-1`) หลังจากนั้นเปลี่ยน `DATABASE_URL` ของ API เป็น URI พูลเลอร์ของ Hub พอร์ต 6543 พร้อม `pgbouncer=true` และ `schema=coupon` ชื่อผู้ใช้เป็น `coupon_app.ugtwqpfqnvbdcgvkftht` หรือ `postgres.ugtwqpfqnvbdcgvkftht` แอปใช้สคีมา `coupon` เมื่อค่านี้มีรหัสโปรเจกต์สิงคโปร์ `ugtwqpfqnvbdcgvkftht` ก่อนเปลี่ยนค่า แอปยังใช้ฐานข้อมูลเดิม
 
 ## Supabase
 
