@@ -56,6 +56,13 @@ export class ChangePasswordDto {
   newPassword!: string;
 }
 
+export class HubHandoffDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2048)
+  token!: string;
+}
+
 export class LoginDto {
   @IsString()
   @MinLength(3)

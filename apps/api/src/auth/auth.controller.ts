@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, Patch, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import type { AuthUser } from './auth-user.js';
 import { AuthService } from './auth.service.js';
 import { CurrentUser, Public } from './decorators.js';
-import { ChangePasswordDto, ChangePinDto, LoginDto, RegisterDto } from './dto.js';
+import { ChangePasswordDto, ChangePinDto, HubHandoffDto, LoginDto, RegisterDto } from './dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -13,6 +13,14 @@ export class AuthController {
   @Post('register')
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
+  }
+
+  @Public()
+  @Post('hub')
+  @Header('Cache-Control', 'no-store')
+  hub(@Body() dto: HubHandoffDto, @Req() request: Request) {
+    const ip = request.ip || request.socket.remoteAddress || 'unknown';
+    return this.auth.hubHandoff(dto.token, ip);
   }
 
   @Public()

@@ -61,7 +61,7 @@ Environment variables:
 | `APP_URL` | `https://app.db357.com` |
 | `HMAC_SECRET` | same 32+ character value as the API project |
 
-`apps/web/vercel.json` sets the Next.js framework and installs from the repository root. The browser calls `/api/bff`, and that route proxies to `API_INTERNAL_URL` (or `NEXT_PUBLIC_API_URL` when the internal URL is unset). Do not put `DATABASE_URL` on this project.
+`apps/web/vercel.json` sets the Next.js framework and installs from the repository root. The browser calls `/api/bff`, and that route proxies to `API_INTERNAL_URL` (or `NEXT_PUBLIC_API_URL` when the internal URL is unset). Do not put `DATABASE_URL` or `COUPON_HANDOFF_SECRET` on this project. Hub posts the handoff form to `https://app.db357.com/auth/hub`. That route forwards the token to the API, which checks `COUPON_HANDOFF_SECRET`.
 
 นำเข้า repo นี้เป็นโปรเจกต์เว็บ ตั้ง Root Directory เป็น `apps/web` โดเมนคือ `app.db357.com` ตั้ง `NEXT_PUBLIC_API_URL` เป็น `https://api.db357.com` อย่าใส่รหัสฐานข้อมูลในโปรเจกต์เว็บ
 
@@ -86,6 +86,7 @@ Environment variables:
 | `JWT_EXPIRES_IN` | `12h` |
 | `SERVER_VAULT_SECRET` | 32+ random characters |
 | `HMAC_SECRET` | same value as the web project |
+| `COUPON_HANDOFF_SECRET` | same value Hub uses to sign coupon handoff tokens. 32+ characters, no leading or trailing whitespace. API project only |
 | `CORS_ORIGIN` | `https://app.db357.com` |
 | `APP_URL` | `https://app.db357.com` |
 | `CRON_SECRET` | long random string |
