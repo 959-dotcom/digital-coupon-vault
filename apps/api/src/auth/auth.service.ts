@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
 import { AuditLogService } from '../audit/audit-log.service.js';
@@ -9,18 +10,22 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RateLimitService } from '../redis/rate-limit.service.js';
 import type { AuthUser, RoleName } from './auth-user.js';
 import type { LoginDto } from './dto.js';
+import { readHandoffSecret, verifyHubHandoffToken } from './hub-handoff.js';
 import { assertPinPair, assertRegistration } from './registration.js';
 
 const DUMMY_HASH = bcrypt.hashSync('vantage-dummy-timing', 12);
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly rateLimit: RateLimitService,
     private readonly audit: AuditLogService,
     private readonly hierarchy: HierarchyService,
+    private readonly config: ConfigService,
   ) {}
 
   async register(dto: {
@@ -138,9 +143,33 @@ export class AuthService {
     return this.issue(user, ip);
   }
 
+  /**
+   * Redeem a Hub handoff token for the same JWT session password login issues.
+   * Missing accounts stay missing: this never inserts a user.
+   */
+  async hubHandoff(token: string, ip: string) {
+    const secret = readHandoffSecret(this.config.get<string>('COUPON_HANDOFF_SECRET'));
+    if (!secret) {
+      this.logger.warn('COUPON_HANDOFF_SECRET is missing or invalid');
+      throw new DomainError('HUB_HANDOFF_INVALID');
+    }
+    const verified = verifyHubHandoffToken(token, secret, Math.floor(Date.now() / 1000));
+    if (!verified.ok) {
+      throw new DomainError('HUB_HANDOFF_INVALID');
+    }
+    const email = verified.claims.email;
+    await this.rateLimit.hit(`hub:${email}`, 20, 60);
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || !user.isActive || user.email !== email) {
+      throw new DomainError('HUB_HANDOFF_INVALID');
+    }
+    return this.issue(user, ip, { via: 'hub' });
+  }
+
   private async issue(
     user: { id: string; email: string; role: string; partnerId: string | null; displayName: string; commissionOnly: boolean; isStaff: boolean; permissions: unknown },
     ip: string,
+    detail?: Record<string, string>,
   ) {
     const authUser: AuthUser = {
       userId: user.id,
@@ -159,7 +188,7 @@ export class AuthService {
         actorId: authUser.userId,
         action: user.isStaff ? 'STAFF_LOGIN' : 'ADMIN_LOGIN',
         target: authUser.userId,
-        detail: { email: authUser.email },
+        detail: { email: authUser.email, ...detail },
         ip,
       });
     }
@@ -191,36 +220,6 @@ export class AuthService {
     if (!user || !user.isActive || !matches) {
       throw new DomainError('INVALID_CREDENTIALS');
     }
-    const authUser: AuthUser = {
-      userId: user.id,
-      email: user.email,
-      role: user.role as RoleName,
-      partnerId: user.partnerId,
-    };
-    const accessToken = await this.jwt.signAsync({
-      sub: authUser.userId,
-      email: authUser.email,
-      role: authUser.role,
-      partnerId: authUser.partnerId,
-    });
-    if (authUser.role === 'SUPER_ADMIN' || user.isStaff) {
-      await this.audit.append(this.prisma, {
-        actorId: authUser.userId,
-        action: user.isStaff ? 'STAFF_LOGIN' : 'ADMIN_LOGIN',
-        target: authUser.userId,
-        detail: { email: authUser.email },
-        ip,
-      });
-    }
-    return {
-      accessToken,
-      user: {
-        ...authUser,
-        displayName: user.displayName,
-        commissionOnly: user.commissionOnly,
-        isStaff: user.isStaff,
-        permissions: user.isStaff ? readPermissions(user.permissions) : null,
-      },
-    };
+    return this.issue(user, ip);
   }
 }

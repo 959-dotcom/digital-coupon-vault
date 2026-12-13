@@ -1,8 +1,8 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
-import { FormEvent, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useSessionReady } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -12,8 +12,9 @@ import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { copy } from '@/lib/copy';
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const params = useSearchParams();
   const ready = useSessionReady();
   const user = useAuth((state) => state.user);
   const setSession = useAuth((state) => state.setSession);
@@ -68,12 +69,22 @@ export default function LoginPage() {
               minLength={6}
             />
           </div>
-          {formError ? <p className="rounded-2xl bg-danger-soft px-3 py-2 text-sm text-danger">{formError}</p> : null}
+          {formError || params.get('error') === 'hub' ? (
+            <p className="rounded-2xl bg-danger-soft px-3 py-2 text-sm text-danger">{formError ?? copy.login.hubFailed}</p>
+          ) : null}
           <Button className="w-full" type="submit" disabled={login.isPending}>
             {login.isPending ? copy.login.submitting : copy.login.submit}
           </Button>
         </form>
       </Card>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<p className="px-5 py-16 text-center text-sm text-ink/60">{copy.states.loading}</p>}>
+      <LoginForm />
+    </Suspense>
   );
 }

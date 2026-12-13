@@ -15,6 +15,8 @@ cp .env.example .env
 
 Set `JWT_SECRET`, `SERVER_VAULT_SECRET`, and `HMAC_SECRET` to distinct values of at least 32 characters. Set `SEED_PASSWORD` before seeding. Do not commit `.env`.
 
+`COUPON_HANDOFF_SECRET` is read by the API only. It is the Hub signing key for `POST /auth/hub`. Use at least 32 characters and do not add leading or trailing whitespace. The web app forwards Hub's form post to the API and does not need this variable.
+
 The API and the Next.js server both read the repository-root `.env`. `HMAC_SECRET` stays on the server. The browser talks to `/api/bff`, which signs state-changing requests.
 
 ## Run
