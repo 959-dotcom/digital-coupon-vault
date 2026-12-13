@@ -1,6 +1,8 @@
--- Coupon desk schema on the Hub Supabase project aozoakeghslgnhdegdyr.
--- Paste this file once in the Hub SQL editor:
--- https://supabase.com/dashboard/project/aozoakeghslgnhdegdyr/sql/new
+-- Coupon desk schema on the Hub Supabase project.
+-- Current project (Singapore): ugtwqpfqnvbdcgvkftht
+-- Previous Hub project (Seoul), still accepted during cutover: aozoakeghslgnhdegdyr
+-- Paste this file once in the Singapore Hub SQL editor:
+-- https://supabase.com/dashboard/project/ugtwqpfqnvbdcgvkftht/sql/new
 --
 -- Creates schema coupon and the coupon tables only.
 -- Does not alter public hub tables.
@@ -9,7 +11,9 @@
 -- Does not drop or pause the previous coupon database.
 -- Safe to paste again: objects use IF NOT EXISTS, and catalog rows are skipped when present.
 -- Do not add schema coupon to the Data API exposed schemas. The coupon API connects
--- with DATABASE_URL as the postgres role and uses schema coupon.
+-- with DATABASE_URL as postgres.<ref> or coupon_app.<ref> and uses schema coupon.
+-- Production uses the scoped role coupon_app.ugtwqpfqnvbdcgvkftht on the
+-- transaction pooler (port 6543).
 --
 -- After this paste succeeds, set the API project's DATABASE_URL to the Hub pooler
 -- URI (port 6543, pgbouncer=true, schema=coupon). Until that value changes, the
@@ -504,8 +508,10 @@ REVOKE ALL ON SCHEMA coupon FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA coupon FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA coupon FROM PUBLIC;
 
--- Data API roles get no privileges. The postgres role used by DATABASE_URL
--- owns these tables and bypasses row level security. No policies are created.
+-- Data API roles get no privileges. postgres owns these tables and bypasses
+-- row level security. Production DATABASE_URL uses coupon_app when that role
+-- exists (pooler user coupon_app.<project ref>). No policies are created, so
+-- coupon_app must own the tables or have BYPASSRLS. These grants do not set that.
 DO $$
 DECLARE
   role_name text;
@@ -519,9 +525,12 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') THEN
-    GRANT USAGE ON SCHEMA coupon TO postgres;
-    GRANT ALL ON ALL TABLES IN SCHEMA coupon TO postgres;
-    GRANT ALL ON ALL FUNCTIONS IN SCHEMA coupon TO postgres;
-  END IF;
+  FOREACH role_name IN ARRAY ARRAY['postgres', 'coupon_app']
+  LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+      EXECUTE format('GRANT USAGE ON SCHEMA coupon TO %I', role_name);
+      EXECUTE format('GRANT ALL ON ALL TABLES IN SCHEMA coupon TO %I', role_name);
+      EXECUTE format('GRANT ALL ON ALL FUNCTIONS IN SCHEMA coupon TO %I', role_name);
+    END IF;
+  END LOOP;
 END $$;

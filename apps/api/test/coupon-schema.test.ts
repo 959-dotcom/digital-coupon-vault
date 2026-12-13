@@ -3,15 +3,26 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import pg from 'pg';
 import { poolerCandidates, describeDatabaseUrl } from '../src/prisma/database-url.js';
-import { COUPON_SCHEMA, HUB_PROJECT_REF, databaseSchema, isHubProjectDatabaseUrl } from '../src/prisma/coupon-schema.js';
+import {
+  COUPON_SCHEMA,
+  HUB_PROJECT_REF,
+  HUB_PROJECT_REFS,
+  databaseSchema,
+  isHubDatabaseUser,
+  isHubProjectDatabaseUrl,
+} from '../src/prisma/coupon-schema.js';
 import { attachCouponSearchPath, createPrismaAdapter } from '../src/prisma/prisma-adapter.js';
 
+const SEOUL_HUB_PROJECT_REF = 'aozoakeghslgnhdegdyr';
 const DIRECT = `postgresql://postgres:p%40ss@db.${HUB_PROJECT_REF}.supabase.co/postgres`;
 const POOLER = `postgresql://postgres.${HUB_PROJECT_REF}:se:cret@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true&schema=public`;
+const SCOPED = `postgresql://coupon_app.${HUB_PROJECT_REF}:se:cret@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true`;
 const PREVIOUS = 'postgresql://postgres.ztrxeqlgiahjoeootqqh:se:cret@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true&schema=public';
 
 test('hub project detection leaves every other database on public', () => {
   assert.equal(COUPON_SCHEMA, 'coupon');
+  assert.equal(HUB_PROJECT_REF, 'ugtwqpfqnvbdcgvkftht');
+  assert.deepEqual(HUB_PROJECT_REFS, ['ugtwqpfqnvbdcgvkftht', SEOUL_HUB_PROJECT_REF]);
   assert.equal(isHubProjectDatabaseUrl(DIRECT), true);
   assert.equal(isHubProjectDatabaseUrl(`  ${POOLER}  `), true);
   assert.equal(databaseSchema(POOLER), 'coupon');
@@ -46,6 +57,73 @@ test('a hub direct host becomes the pooler user for that project', () => {
     assert.equal(decodeURIComponent(parsed.password), 'p@ss');
   }
   assert.equal(describeDatabaseUrl(DIRECT).userEquals, true);
+});
+
+test('the scoped coupon_app pooler user on port 6543 stays put and uses schema coupon', () => {
+  assert.equal(isHubDatabaseUser(`coupon_app.${HUB_PROJECT_REF}`), true);
+  assert.equal(isHubDatabaseUser(`postgres.${HUB_PROJECT_REF}`), true);
+  assert.equal(isHubDatabaseUser(`coupon_app.${SEOUL_HUB_PROJECT_REF}`), true);
+  assert.equal(isHubDatabaseUser('coupon_app.ztrxeqlgiahjoeootqqh'), false);
+  assert.equal(isHubDatabaseUser('postgres.ztrxeqlgiahjoeootqqh'), false);
+  assert.equal(isHubProjectDatabaseUrl(SCOPED), true);
+  assert.equal(databaseSchema(SCOPED), 'coupon');
+
+  const ready = `${SCOPED}&schema=coupon`;
+  assert.deepEqual(poolerCandidates(ready), [ready]);
+
+  const parsed = new URL(poolerCandidates(SCOPED)[0]);
+  assert.equal(parsed.username, `coupon_app.${HUB_PROJECT_REF}`);
+  assert.equal(decodeURIComponent(parsed.password), 'se:cret');
+  assert.equal(parsed.hostname, 'aws-1-ap-southeast-1.pooler.supabase.com');
+  assert.equal(parsed.port, '6543');
+  assert.equal(parsed.searchParams.get('pgbouncer'), 'true');
+  assert.equal(parsed.searchParams.get('schema'), 'coupon');
+  assert.equal(describeDatabaseUrl(SCOPED).userEquals, true);
+  assert.equal(describeDatabaseUrl(SCOPED).port, '6543');
+  assert.equal(describeDatabaseUrl(SCOPED).pgbouncer, 'true');
+  assert.equal(
+    describeDatabaseUrl(
+      `postgresql://other.${HUB_PROJECT_REF}:secret@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true`,
+    ).userEquals,
+    false,
+  );
+});
+
+test('a direct coupon_app login becomes the scoped pooler user and pins schema coupon', () => {
+  const direct = `postgresql://coupon_app:p%40ss@db.${HUB_PROJECT_REF}.supabase.co/postgres`;
+  const candidates = poolerCandidates(direct);
+  assert.equal(candidates.length, 2);
+  for (const candidate of candidates) {
+    const parsed = new URL(candidate);
+    assert.equal(parsed.username, `coupon_app.${HUB_PROJECT_REF}`);
+    assert.equal(parsed.port, '5432');
+    assert.equal(parsed.searchParams.get('schema'), 'coupon');
+    assert.equal(decodeURIComponent(parsed.password), 'p@ss');
+  }
+  assert.equal(describeDatabaseUrl(direct).userEquals, true);
+
+  const alreadyScoped = `postgresql://coupon_app.${HUB_PROJECT_REF}:p%40ss@db.${HUB_PROJECT_REF}.supabase.co/postgres`;
+  const scopedCandidates = poolerCandidates(alreadyScoped);
+  assert.equal(scopedCandidates.length, 2);
+  assert.equal(new URL(scopedCandidates[0]).username, `coupon_app.${HUB_PROJECT_REF}`);
+  assert.equal(describeDatabaseUrl(alreadyScoped).userEquals, true);
+});
+
+test('seoul hub urls still use schema coupon during cutover', () => {
+  const seoulPooler = `postgresql://postgres.${SEOUL_HUB_PROJECT_REF}:se:cret@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true&schema=public`;
+  const seoulScoped = `postgresql://coupon_app.${SEOUL_HUB_PROJECT_REF}:se:cret@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true`;
+  const seoulDirect = `postgresql://coupon_app:p%40ss@db.${SEOUL_HUB_PROJECT_REF}.supabase.co/postgres`;
+  assert.equal(isHubProjectDatabaseUrl(seoulPooler), true);
+  assert.equal(databaseSchema(seoulPooler), 'coupon');
+  assert.equal(databaseSchema(seoulScoped), 'coupon');
+  assert.equal(describeDatabaseUrl(seoulPooler).userEquals, true);
+  assert.equal(describeDatabaseUrl(seoulScoped).userEquals, true);
+  assert.equal(describeDatabaseUrl(seoulDirect).userEquals, true);
+  const parsed = new URL(poolerCandidates(seoulScoped)[0]);
+  assert.equal(parsed.username, `coupon_app.${SEOUL_HUB_PROJECT_REF}`);
+  assert.equal(parsed.port, '6543');
+  assert.equal(parsed.searchParams.get('schema'), 'coupon');
+  assert.equal(parsed.searchParams.get('pgbouncer'), 'true');
 });
 
 test('the previous coupon database stays on its pooler user and schema', () => {
@@ -97,6 +175,10 @@ test('the prisma adapter names schema coupon only for the hub project', async ()
   assert.equal((hub as { options?: { schema?: string; disposeExternalPool?: boolean } }).options?.schema, 'coupon');
   assert.equal((hub as { options?: { disposeExternalPool?: boolean } }).options?.disposeExternalPool, true);
   await (hub as { externalPool?: pg.Pool }).externalPool?.end();
+
+  const scoped = createPrismaAdapter(SCOPED);
+  assert.equal((scoped as { options?: { schema?: string } }).options?.schema, 'coupon');
+  await (scoped as { externalPool?: pg.Pool }).externalPool?.end();
 });
 
 test('hub schema sql builds coupon and does not insert users', () => {
@@ -112,4 +194,7 @@ test('hub schema sql builds coupon and does not insert users', () => {
   assert.doesNotMatch(sql, /\bpublic\s*\.\s*"/);
   assert.match(sql, /YEEKEE_10M/);
   assert.match(sql, /ON CONFLICT \("id"\) DO NOTHING/);
+  assert.match(sql, new RegExp(HUB_PROJECT_REF));
+  assert.match(sql, /GRANT ALL ON ALL TABLES IN SCHEMA coupon TO %I/);
+  assert.match(sql, /'postgres', 'coupon_app'/);
 });
