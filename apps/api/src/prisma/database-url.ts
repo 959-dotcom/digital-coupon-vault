@@ -1,5 +1,12 @@
 import pg from 'pg';
-import { COUPON_SCHEMA, HUB_PROJECT_REF, isHubProjectDatabaseUrl } from './coupon-schema.js';
+import {
+  COUPON_SCHEMA,
+  HUB_DATABASE_ROLES,
+  type HubDatabaseRole,
+  isHubDatabaseUser,
+  isHubProjectDatabaseUrl,
+  isHubProjectRef,
+} from './coupon-schema.js';
 
 const DIRECT_HOST = /^db\.([a-z0-9]{20})\.supabase\.co$/i;
 const POOLER_HOST = /^aws-\d+-ap-southeast-1\.pooler\.supabase\.com$/i;
@@ -19,7 +26,7 @@ type Parts = {
 };
 
 // Userinfo is split on the first colon only. A dotted pooler user
-// (postgres.<ref>) stays intact, and any later colon stays in the password.
+// (postgres.<ref> or coupon_app.<ref>) stays intact, and any later colon stays in the password.
 // The WHATWG URL parser treats "#" as a fragment and drops the rest of the password.
 function splitConnection(databaseUrl: string): Parts | null {
   const match = /^(postgres(?:ql)?:\/\/)([^@]*)@([^/?#]+)([^?#]*)(?:\?([^#]*))?/i.exec(databaseUrl);
@@ -54,12 +61,26 @@ export function describeDatabaseUrl(databaseUrl: string): {
     return { userEquals: null, port: null, pgbouncer: null };
   }
   const hub = isHubProjectDatabaseUrl(databaseUrl);
-  const hubUser = parts.user === `postgres.${HUB_PROJECT_REF}` || (DIRECT_HOST.test(parts.host) && parts.user === 'postgres');
+  const hubUser = acceptedHubUser(parts);
   return {
     userEquals: hub ? hubUser : parts.user === EXPECTED_POOLER_USER,
     port: parts.port || null,
     pgbouncer: parts.params.get('pgbouncer'),
   };
+}
+
+function acceptedHubUser(parts: Parts): boolean {
+  if (isHubDatabaseUser(parts.user)) return true;
+  const direct = parts.host.match(DIRECT_HOST);
+  if (!direct || !isHubProjectRef(direct[1])) return false;
+  return parts.user === 'postgres' || parts.user === 'coupon_app';
+}
+
+function directPoolerRole(user: string, ref: string): HubDatabaseRole | null {
+  for (const role of HUB_DATABASE_ROLES) {
+    if (user === role || user === `${role}.${ref}`) return role;
+  }
+  return null;
 }
 
 function formatConnection(parts: Parts): string {
@@ -92,7 +113,8 @@ export function poolerCandidates(databaseUrl: string): string[] {
   const direct = parts.host.match(DIRECT_HOST);
   if (direct) {
     const ref = direct[1].toLowerCase();
-    if (parts.user !== 'postgres' && parts.user !== `postgres.${ref}`) {
+    const role = directPoolerRole(parts.user, ref);
+    if (!role) {
       return finish([databaseUrl]);
     }
     return finish(
@@ -104,7 +126,7 @@ export function poolerCandidates(databaseUrl: string): string[] {
         }
         return formatConnection({
           ...parts,
-          user: `postgres.${ref}`,
+          user: `${role}.${ref}`,
           host,
           port: '5432',
           params,
