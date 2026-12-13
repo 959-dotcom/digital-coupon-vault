@@ -53,6 +53,7 @@ test('concurrent reservations cannot overspend one balance', { timeout: 30_000 }
     assert.equal(await redis.get(walletKey), '0');
     assert.equal(await redis.exists(`wallet:lock:${userId}`), 0);
 
+    const line = userId.replaceAll('-', '_');
     await prisma.user.create({
       data: {
         id: userId,
@@ -60,6 +61,8 @@ test('concurrent reservations cannot overspend one balance', { timeout: 30_000 }
         passwordHash: 'stress',
         displayName: 'stress',
         role: 'MEMBER',
+        path: line,
+        referralCode: line,
       },
     });
     await prisma.ledgerEntry.createMany({
