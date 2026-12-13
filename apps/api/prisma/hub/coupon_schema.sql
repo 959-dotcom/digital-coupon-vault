@@ -1,6 +1,5 @@
 -- Coupon desk schema on the Hub Supabase project.
--- Current project (Singapore): ugtwqpfqnvbdcgvkftht
--- Previous Hub project (Seoul), still accepted during cutover: aozoakeghslgnhdegdyr
+-- Project: Singapore ugtwqpfqnvbdcgvkftht (ap-southeast-1).
 -- Paste this file once in the Singapore Hub SQL editor:
 -- https://supabase.com/dashboard/project/ugtwqpfqnvbdcgvkftht/sql/new
 --
